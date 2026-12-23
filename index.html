@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-aIGrmfBIC4RZosZvDTfN4gGgVTzSnrFV0igXLzZaKbI=' 'sha256-Wh4TwFrRgZ8B0XAaOmmHdwbmjUr6zXHj0uULmStIOyk='; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Sujeto a espacio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a434c">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sujeto a espacio"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="icon" href="iconos/icono-192.png"><link rel="apple-touch-icon" href="iconos/icono-180.png">
+<style id="estilo">
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;align-items:center;background:#0a434c;color:#fff;font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px max(20px,env(safe-area-inset-left))}
+main{width:100%;max-width:420px;margin:auto}img{width:72px;height:72px;border-radius:16px;display:block;margin-bottom:20px;border:1px solid #2b7f89}
+h1{font-size:30px;line-height:1.1;margin:0 0 10px}p{margin:0 0 18px}label{display:block;font-size:15px;font-weight:600;margin-bottom:6px}
+input,button{font:inherit;width:100%;min-height:48px;border-radius:6px;border:0;padding:0 14px}input{background:#fff;color:#15191a}
+button{margin-top:12px;background:#b5ead7;color:#0a434c;font-weight:700;cursor:pointer}:focus-visible{outline:3px solid #fff;outline-offset:3px}#aviso{min-height:52px;margin:16px 0 0}
+</style>
+</head>
+<body>
+<main id="puerta" hidden><img src="iconos/icono-192.png" alt="">
+<h1>Este portal es privado</h1><p>Ábrelo con el enlace completo que te compartieron, o pégalo aquí.</p>
+<form id="forma"><label for="enlace">Enlace de acceso</label><input id="enlace" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"><button>Entrar</button></form>
+<p id="aviso" role="status"></p></main>
+<noscript>Este portal necesita JavaScript.</noscript>
+<script>(async()=>{
+const $=i=>document.getElementById(i),L="sae-llave",val=/^[A-Za-z0-9_-]{43}$/;
+if(top!==self)return; // no abre dentro de otra pagina
+$("puerta").hidden=false;
+const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+// En iPhone el icono conserva la direccion completa; en los demas se instala con el manifiesto
+if(!ios){const m=document.createElement("link");m.rel="manifest";m.href="manifest.webmanifest";document.head.append(m)}
+const saca=t=>{const x=String(t||"").trim(),k=x.includes("#")?x.slice(x.lastIndexOf("#")+1):x;return val.test(k)?k:null};
+const lee=async()=>{try{const k=localStorage.getItem(L);if(val.test(k||""))return k}catch{}try{const r=await(await caches.open("portal-llave")).match("llave");const k=r?await r.text():"";if(val.test(k))return k}catch{}return null};
+const guarda=async k=>{try{localStorage.setItem(L,k)}catch{}try{await(await caches.open("portal-llave")).put("llave",new Response(k))}catch{}};
+const olvida=async()=>{try{localStorage.removeItem(L)}catch{}try{await caches.delete("portal-llave")}catch{}};
+const abre=async k=>{
+  const r=await fetch("datos.bin");if(!r.ok)throw{red:1};const b=new Uint8Array(await r.arrayBuffer());
+  const c=await crypto.subtle.importKey("raw",Uint8Array.from(atob(k.replace(/-/g,"+").replace(/_/g,"/")+"="),x=>x.charCodeAt(0)),"AES-GCM",false,["decrypt"]);
+  const z=await crypto.subtle.decrypt({name:"AES-GCM",iv:b.subarray(0,12),additionalData:new TextEncoder().encode("portal-v1")},c,b.subarray(12));
+  return JSON.parse(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream("gzip"))).text())};
+const di=t=>{$("aviso").textContent=t};
+const entra=async(k,origen)=>{
+  di("Abriendo…");let p;
+  try{p=await abre(k)}catch(e){
+    if(e?.red||e instanceof TypeError){di("No se pudo cargar. Revisa tu conexión y vuelve a intentar.");return}
+    if(origen==="guardada")await olvida();
+    di(origen==="guardada"?"El enlace de este portal cambió. Pide el nuevo a quien te lo compartió.":"Ese enlace no abre este portal. Revisa que esté completo o pide uno nuevo.");return}
+  await guarda(k);if(location.hash&&!ios)history.replaceState(null,"",location.pathname);
+  const s=document.createElement("style");s.textContent=p.css;$("estilo").replaceWith(s);document.body.innerHTML=p.html;
+  const j=document.createElement("script");j.textContent=p.js;document.body.append(j)};
+$("forma").onsubmit=e=>{e.preventDefault();const k=saca($("enlace").value);k?entra(k,"pegada"):di("Pega el enlace completo, con todo lo que va después del signo #.")};
+addEventListener("hashchange",()=>{if(saca(location.hash))location.reload()});
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+navigator.storage?.persist?.().catch(()=>{});
+const u=saca(location.hash),g=await lee();
+if(u)await entra(u,"enlace");else if(g)await entra(g,"guardada");else di("");
+})();
+</script>
+</body>
+</html>
